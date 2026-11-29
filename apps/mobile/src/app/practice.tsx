@@ -712,13 +712,20 @@ export default function Practice() {
         hint={!flipped ? wordHint[position] : undefined} holding={holding} holdable={english && !answerSide && !choices} onHold={holdHere} onLetGo={letGo} onTap={flipHere} />
       : <WordSide entry={entry} english={english} answer={answerSide} v={answerSide ? vAnswer : vQuestion} />}
   </ScriptContext.Provider>
+  // A card graded by the learner (a flashcard, a checkpoint) has its controls in view under it
+  // (2026-11-29): Show answer before it is turned over, then Still learning and Knew it, which do
+  // what a swipe left or right does (swiping still works).
+  const selfGraded = !choices && answerable
+  // Logged as picks on the card's showing (whether a card is graded this way is known only here,
+  // after the hooks that offer the top bar's controls).
+  const grade = (knew: boolean) => { pick('study card', knew ? 'knew it' : 'still learning'); go(1, true, answer(knew)) }
+  const showAnswer = () => { pick('study card', 'show answer'); feel('reveal'); turnOver() }
   const hint = checkpoint
     ? (!answerable ? (loaded && 'error' in loaded ? 'The forms could not be loaded, so swipe to skip this one.' : '')
-      : flipped ? 'Swipe right if you knew them all, left if not.' : 'Say them to yourself, then tap to check.')
+      : flipped ? '' : 'Say them to yourself, then check.')
     : choices ? (viewing ? 'As it was asked. Your answer is kept.' : picked !== null ? (pausing && !lookup.tap ? (right ? '' : 'Tap the card to stay on it.') : 'Answered. Swipe or → to go on.') : testsForm ? 'Choose the form that fits.' : 'Choose the word that fits.')
-      : answered !== undefined ? `${answered ? 'You knew it' : 'Still learning'}. Swipe again to change.`
-        : !flipped && holdTip && englishFirst && !!form ? 'Hold any word for its Hebrew. Tap to turn the card over.'
-          : Object.keys(answers).length < 3 ? 'Swipe right if you knew it, left if you\'re still learning.' : ''
+      : flipped && answered !== undefined ? `${answered ? 'You knew it' : 'Still learning'}. Choose again to change.`
+        : !flipped && holdTip && englishFirst && !!form ? 'Hold any word for its Hebrew.' : ''
 
   return <View style={{ flex: 1, backgroundColor: colors.paper }}>
     {title}
@@ -773,6 +780,15 @@ export default function Practice() {
                 </>} />}
         </Animated.View>
       </SwipeCard>
+      {/* One row, the same height before and after the card is turned, so nothing moves. */}
+      {selfGraded && <View style={practice.controls}>
+        {!flipped
+          ? <Button title="Show answer" onPress={showAnswer} style={{ flex: 1 }} />
+          : <>
+            <Button secondary title={answered === false ? 'Still learning ✓' : 'Still learning'} onPress={() => grade(false)} style={{ flex: 1 }} />
+            <Button title={answered === true ? 'Knew it ✓' : 'Knew it'} onPress={() => grade(true)} style={{ flex: 1 }} />
+          </>}
+      </View>}
       {/* Room for the line is kept while there is none, so the card doesn't move when it appears. */}
       <Text style={[practice.hint, { minHeight: 22 }]}>{hint}</Text>
     </ScrollView>
@@ -916,7 +932,8 @@ function WordSide({ entry, english, answer: answerSide, v }: { entry: VocabEntry
   if (!answerSide) return english ? meaning : hebrew
   const grammar = [kindLabel(entry), entry.binyan, entry.root && `root ${entry.root}`].filter(Boolean).join(' · ')
   return <View style={{ gap: 8, alignItems: 'center', alignSelf: 'stretch' }}>
-    {english ? <>{meaning}{hebrew}</> : <>{hebrew}{meaning}</>}
+    {/* The Hebrew first either way: asked in English, it is what was to be said. */}
+    {hebrew}{meaning}
     {!!grammar && <Text style={practice.detail}>{grammar}</Text>}
     {!!entry.literal && <Text style={[practice.detail, { fontStyle: 'italic', textAlign: 'center' }]}>Literally “{entry.literal}”</Text>}
   </View>
@@ -968,6 +985,19 @@ function SentenceSide({ entry, form, english, answer: answerSide, position, fron
         : onShowEnglish ? <Pressable accessibilityRole="button" onPress={onShowEnglish} hitSlop={8}><Text style={practice.showEnglish}>Show English</Text></Pressable> : null)}
   </>
   const heard = heardOf(form)
+  // Asked in English, the answer leads with the Hebrew that was to be said (2026-11-29): the word
+  // as the sentence has it, largest, with Listen, then the whole sentence it is in.
+  if (front === 'en') return <View style={{ gap: 8, alignSelf: 'stretch' }}>
+    <View style={[styles.row, { justifyContent: 'center', gap: 8, flexWrap: 'nowrap' }]}>
+      <Text style={[practice.word, he, { flexShrink: 1 }]}>{v(heard || form.he)}</Text>
+      {!!heard && <ListenButton text={heard} accessibilityLabel="Listen to the word" size={22} speed={false} />}
+    </View>
+    {hebrew}
+    <Text style={[practice.meaning, { textAlign: 'center' }]}>{form.en}</Text>
+    {stripNiqqud(heard || '') !== stripNiqqud(form.he) && <Text style={[practice.detail, { textAlign: 'center' }]}>{v(form.he)}</Text>}
+    <Constructions items={constructionsOf(entry)} v={v} size={14} />
+    {!!form.translation && <Text style={practice.detail}>{form.translation}</Text>}
+  </View>
   return <View style={{ gap: 8, alignSelf: 'stretch' }}>
     {hebrew}
     <View style={[styles.row, { justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }]}>
@@ -1155,6 +1185,7 @@ const practice = StyleSheet.create({
   hintLine: { fontSize: 15, lineHeight: 28, color: colors.muted, textAlign: 'center', minHeight: 28 },
   hintHebrew: { fontSize: 21, color: colors.ink },
   hint: { fontSize: 15, color: colors.muted, textAlign: 'center' },
+  controls: { flexDirection: 'row', gap: 10, minHeight: 50 },
   showEnglish: { fontSize: 15, color: colors.green, fontWeight: '600', textAlign: 'center' },
   option: { minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   optionRight: { borderColor: colors.green, backgroundColor: colors.lime },

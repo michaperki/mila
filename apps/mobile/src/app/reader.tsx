@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type GestureResponderEvent, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native'
+import { type GestureResponderEvent, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { router } from '../lib/nav'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,9 +8,10 @@ import * as Crypto from 'expo-crypto'
 import { prefetchSpeech, speak, stop as stopSpeaking, useSpeech } from '../lib/speech'
 import { ListenButton } from '../components/Listen'
 import Animated from 'react-native-reanimated'
-import { Button, colors, ErrorNotice, Page, Pill, Pressy, styles, TextButton } from '../components/ui'
+import { Button, colors, ErrorNotice, Page, Pill, Pressy, styles } from '../components/ui'
 import { useWordLookup } from '../components/WordDrawer'
 import { ReaderWordSheet } from '../components/ReaderWordSheet'
+import { PassageMenu, ReaderSettings } from '../components/ReaderSheets'
 import { englishMatch } from '../lib/english-match'
 import { APPEAR, REFLOW, SHEET_IN, SHEET_OUT } from '../lib/motion'
 import { feel } from '../lib/feedback'
@@ -41,7 +42,11 @@ type SelectedVia = 'word' | 'sentence' | 'next' | 'previous'
 export default function Reader() {
   const he = useHebrew()
   const [cursive, setCursive] = useCursive('reader')
-  const { recognition, session } = useSession()
+  // The passage this Reader opened on, kept for as long as it is open: a page photographed from it
+  // (Photograph next page) opens in a Reader of its own on top, and Back comes back to this one
+  // as it was, at the same place.
+  const { recognition: opening, session } = useSession()
+  const [recognition] = useState(opening)
   const insets = useSafeAreaInsets()
   const { height: screenHeight, width: screenWidth } = useWindowDimensions()
   // Turned sideways the page keeps clear of the notch, and the drawer and sentence bar sit in a
@@ -86,6 +91,7 @@ export default function Reader() {
   const [sayOnTap, setSayOnTap] = useState(true)
   useEffect(() => { void getPref('sayOnTap').then(setSayOnTap) }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [showNiqqud, setShowNiqqud] = useVowels()
   const v = (text: string) => withVowels(text, showNiqqud)
   // The Vowels button only appears for a page that is actually vowelled.
@@ -306,7 +312,7 @@ export default function Reader() {
   // Usage (lib/usage.ts): the toolbar's controls each visit, and the sentence bar's each time a
   // sentence is selected with no word (its ends have no Previous or Next).
   const visit = useVisit()
-  const readerPick = useOffer('reader', recognition ? visit : null, ['tap a word', 'select words', 'english', 'cursive', vowelled && !cursive && 'vowels', 'text size', 'settings', !saved && 'save passage', saved && 'remove from library'])
+  const readerPick = useOffer('reader', recognition ? visit : null, ['tap a word', 'select words', 'english', 'settings', 'passage menu', paged && 'photograph next page'])
   const withWords = segments.map((_, i) => i).filter(i => indexOfFirstWord[i] !== undefined)
   const barAt = active === null ? -1 : withWords.indexOf(active)
   const barPick = useOffer('sentence bar', recognition && visit !== null && active !== null && selected === null ? `${visit}:${active}` : null,
@@ -406,7 +412,6 @@ export default function Reader() {
   const englishLabel: Record<EnglishMode, string> = { tap: 'EN · tap', all: 'EN · all', off: 'EN · off' }
   const englishSpoken: Record<EnglishMode, string> = { tap: 'for the tapped sentence', all: 'for every sentence', off: 'off' }
   const cycleEnglish = () => setEnglish(value => { setPref('english', nextEnglish[value]); return nextEnglish[value] })
-  const toggleNiqqud = () => setShowNiqqud(!showNiqqud)
   // Drag across words to explain them together, in any sentence. A mostly horizontal move takes
   // over from the word's tap; positions come from each word's box in its paragraph. The
   // selection stays inside the sentence the drag started in.
@@ -523,18 +528,17 @@ export default function Reader() {
         since every sentence has its own Listen. */}
     <View style={[styles.row, reader.toolbar, { paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right }]}>
       <Pill icon={english === 'off' ? 'eye-off-outline' : 'eye-outline'} label={englishLabel[english]} active={english !== 'off'} onPress={() => { readerPick('english', { value: nextEnglish[english] }); cycleEnglish() }} accessibilityLabel={`English ${englishSpoken[english]}. Change`} />
-      {/* Print or cursive (state/script.ts); cursive is written without vowels, so it has no Vowels button. */}
-      <Pill label="כתב יד" active={cursive} onPress={() => { readerPick('cursive', { value: cursive ? 'print' : 'cursive' }); setCursive(!cursive) }} accessibilityLabel={cursive ? 'Cursive. Show in print' : 'Print. Show in cursive'} />
-      {vowelled && !cursive && <Pill label="Vowels" active={showNiqqud} onPress={() => { readerPick('vowels', { value: showNiqqud ? 'off' : 'on' }); toggleNiqqud() }} accessibilityLabel={showNiqqud ? 'Hide vowels' : 'Show vowels'} />}
-      <View style={reader.sizes}>
-        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel={`Smaller text, now ${Math.round(size * 100)}%`} onPress={() => { readerPick('text size', { value: 'smaller' }); resize(-1) }} hitSlop={6} style={reader.size}><Text style={reader.sizeLabel}>A−</Text></Pressy>
-        <View style={reader.sizesRule} />
-        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel={`Larger text, now ${Math.round(size * 100)}%`} onPress={() => { readerPick('text size', { value: 'larger' }); resize(1) }} hitSlop={6} style={reader.size}><Text style={reader.sizeLabel}>A+</Text></Pressy>
+      {/* Everything else about how the passage looks and sounds is in Reader settings (⚙), and
+          keeping it in the library in its menu (⋯), so the passage has the screen. */}
+      <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="Reader settings" onPress={() => { readerPick('settings'); setSettingsOpen(true) }} hitSlop={6} style={reader.icon}>
+          <Ionicons name="settings-outline" size={20} color={colors.green} />
+        </Pressy>
+        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="This passage: library" onPress={() => { readerPick('passage menu'); setMenuOpen(true) }} hitSlop={6} style={reader.icon}>
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.green} />
+        </Pressy>
       </View>
-      <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="Reader settings" onPress={() => { readerPick('settings'); setSettingsOpen(true) }} hitSlop={6} style={reader.size}>
-        <Ionicons name="settings-outline" size={18} color={colors.green} />
-      </Pressy>
-      <View style={{ marginLeft: 'auto' }}>
+      <View>
         <FeedbackButton variant="icon" screen="reader" context={() => ({ raw: recognition.raw, source: recognition.source, omitted: recognition.omitted, readError: recognition.readError, segments, active, word: word?.bare, sentence: word ? segments[word.segment].he : undefined, gloss: lookup.gloss, analysis: lookup.analysis })} />
       </View>
     </View>
@@ -572,8 +576,9 @@ export default function Reader() {
         })}
       </View>
       <ErrorNotice message={error} />
-      <Button title={saved ? 'Saved to library ✓' : 'Save passage'} disabled={saved} busy={busy} onPress={() => { readerPick('save passage'); save() }} />
-      {saved && <TextButton title="Remove from library" onPress={() => { readerPick('remove from library'); void remove() }} />}
+      {/* A photographed page ends with the way to the next one: it opens in a Reader of its own,
+          and Back comes back here. (Several pages at once is for later.) */}
+      {paged && <Button secondary title="Photograph next page" onPress={() => { readerPick('photograph next page'); router.push('/camera') }} />}
     </ScrollView>
     </View>
 
@@ -593,31 +598,15 @@ export default function Reader() {
     {/* Word drawer: compact by default (meaning and save); details expand on request. */}
     {word && <ReaderWordSheet lookup={lookup} v={v} reading={selected === selectedTo ? tappedWords?.readings[tappedAt] : undefined} onClose={close} onPickWord={offset => { if (selected !== null) select(selected + offset, selected + offset, true) }} style={[overlaySides, { paddingBottom: 12 + insets.bottom }]} onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)} />}
 
-    {/* Reader settings: for now, whether a tapped word is said aloud. */}
-    <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
-      <Pressable style={reader.scrim} accessibilityLabel="Close Reader settings" onPress={() => setSettingsOpen(false)}>
-        <Pressable style={[reader.settings, { paddingBottom: 18 + insets.bottom }]} onPress={() => {}}>
-          <Text style={styles.heading}>Reader settings</Text>
-          <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'nowrap', gap: 12 }]}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.heading, { fontSize: 16 }]}>Say a word when you tap it</Text>
-              <Text style={styles.copy}>As it is said in its sentence. The speaker beside the word plays it again.</Text>
-            </View>
-            <Switch value={sayOnTap} onValueChange={value => { readerPick('say on tap', { value }); setSayOnTap(value); setPref('sayOnTap', value); if (!value) { clearSay(); stopSpeaking('say on tap off') } }} trackColor={{ true: colors.green }} accessibilityLabel="Say a word when you tap it" />
-          </View>
-          <TextButton title="Done" onPress={() => setSettingsOpen(false)} />
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} pick={readerPick} cursive={cursive} setCursive={setCursive} vowelled={vowelled} vowels={showNiqqud} setVowels={setShowNiqqud}
+      size={size} sizes={TEXT_SIZES} resize={resize} sayOnTap={sayOnTap} token={session?.token}
+      setSayOnTap={value => { setSayOnTap(value); setPref('sayOnTap', value); if (!value) { clearSay(); stopSpeaking('say on tap off') } }} />
+    <PassageMenu open={menuOpen} onClose={() => setMenuOpen(false)} saved={saved} busy={busy}
+      onSave={() => { readerPick('save passage'); save() }} onRemove={() => { readerPick('remove from library'); void remove() }} />
   </View>
 }
 
 const reader = StyleSheet.create({
-  // A− | A+ as one control in the toolbar.
-  sizes: { flexDirection: 'row', alignItems: 'center', minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  size: { minHeight: 34, paddingHorizontal: 11, justifyContent: 'center' },
-  sizeLabel: { fontSize: 14, fontWeight: '600', color: colors.green },
-  sizesRule: { width: 1, height: 18, backgroundColor: colors.line },
   toolbar: { gap: 8, paddingTop: 10, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.paper },
   paragraph: { paddingVertical: 7, gap: 2 },
   run: { gap: 2, paddingVertical: 2 },
@@ -631,8 +620,6 @@ const reader = StyleSheet.create({
   // (a full-width item in the wrapping row is a row to itself).
   activeWord: { backgroundColor: '#F3EFE2' },
   englishMatch: { color: colors.ink, backgroundColor: colors.lime },
-  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.25)' },
-  settings: { gap: 14, padding: 18, backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   flowEnglish: { width: '100%', paddingTop: 1, paddingBottom: 6 },
   edge: { fontSize: 12, color: colors.muted, fontStyle: 'italic' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
@@ -646,6 +633,7 @@ const reader = StyleSheet.create({
   english: { fontSize: 15, lineHeight: 21, color: colors.muted, writingDirection: 'ltr', textAlign: 'left', paddingBottom: 2 },
   overlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   overlaySides: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.line },
+  icon: { width: 38, height: 36, alignItems: 'center', justifyContent: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },
   barButton: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   barLabel: { fontSize: 14, fontWeight: '600', color: colors.green },

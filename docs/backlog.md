@@ -569,6 +569,18 @@ explanation (about $0.017). Now:
 - **Measured:** lookups' `closed` events are `v: 3`; the Usage view counts their Details as the
   explanation arriving once asked for.
 
+### READ-5 The passage has the screen; the next page
+**Done** (2026-11-29, for Preview).
+- **Reader settings (⚙):** script (print or כתב יד), vowel marks on a vowelled passage, text size,
+  and pronunciation (say a word on tap, voice, speed). The toolbar keeps only English (EN · tap
+  is English under the selected sentence), ⚙, ⋯ and feedback.
+- **The passage's menu (⋯):** in the library or not, Save or Remove; the Save passage button
+  under the passage is gone.
+- **Photograph next page** ends every photographed page. The new page opens in a Reader of its
+  own on top (the camera's place taken by it, READ-0), so Back returns to the page before at
+  the same sentence and scroll: each Reader keeps the passage it opened on. Several pages in one
+  capture is for later.
+
 ### READ-2 Page-level glosses
 **Exploratory.** A meaning and dictionary form for every word of a page when it's read, for instant
 lookups and exposure counting. Raises the cost of every page; needs a measured estimate before
@@ -708,6 +720,12 @@ Add a format only when a skill can't be measured or practised otherwise. Study d
 card is put to the learner in one place (`practice.tsx presentation`): which sentence, and
 flashcard or fill in the blank. A new format is another branch there plus its logging.
 
+- **Self-graded cards' controls.** **Done** (2026-11-29, for Preview). A flashcard or checkpoint
+  has Show answer under it before it is turned, then Still learning and Knew it (what a swipe
+  left or right does; swiping still works), in one row of one height so the card doesn't move.
+  Asked in English, a sentence card's answer leads with the Hebrew to be said, largest, with
+  Listen, then the whole sentence, its meaning and translation; a word card's answer puts the
+  Hebrew first either way.
 - **EX-0 Fill in the blank (multiple choice).** **Done** (2026-11-15).
   - **Fix, 2026-11-27** (Mike's phone: the sentence had חסרה, the option marked right read
     חסירה). Choices are the vowelled forms; without vowels they are shown in full spelling
