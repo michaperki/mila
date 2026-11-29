@@ -20,7 +20,7 @@ export const COVERAGE = [
   { surface: 'read', what: 'Home → Read sheet, opened by read or new passage (its offer’s by): starters, photo, paste, dismiss', since: '2026-11-29 (no continue)' },
   { surface: 'camera', what: 'Capture and Live once the camera is ready, choose a photo, paste, about, read this passage, cancel; outcomes: opened reader, no text, read failed', since: '2026-11-26' },
   { surface: 'compose', what: 'Type or paste, Translate & read once there is text; outcomes: opened reader, read failed', since: '2026-11-26 (v2)' },
-  { surface: 'reader', what: 'Tap a word, select words, English, settings (picks in it: cursive, vowels, text size, say on tap, voice, speed), passage menu (save passage, remove from library), photograph next page', since: '2026-11-29 (settings and passage menu)' },
+  { surface: 'reader', what: 'Tap a word, select words, settings (Aa; picks in it: text size, english, cursive, vowels, say on tap, voice, speed, and under This passage: save passage, remove from library, report a problem), night (on / off), photograph next page', since: '2026-11-29 (one-row header: English and the passage menu moved into settings, night added)' },
   { surface: 'sentence bar', what: 'Previous and next where there is one, listen, done', since: '2026-11-26' },
   { surface: 'reader drawer', what: 'Close, listen, Details once there are details, save / undo, in your words, pick a word, save just the word, save the pattern, study now', since: '2026-11-26' },
   { surface: 'study card', what: 'Top bar: done, previous (not on the first card), next, new round, settings, why; tap a word once the answer shows a sentence; picks (not offered): show answer, still learning, knew it', since: '2026-11-29 (grading buttons)' },

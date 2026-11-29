@@ -571,7 +571,7 @@ explanation (about $0.017). Now:
 
 ### READ-5 The passage has the screen; the next page
 **Done** (2026-11-29, for Preview).
-- **Reader settings (⚙):** script (print or כתב יד), vowel marks on a vowelled passage, text size,
+- **Reader settings (⚙, Aa since READ-6):** script (print or כתב יד), vowel marks on a vowelled passage, text size,
   and pronunciation (say a word on tap, voice, speed). The toolbar keeps only English (EN · tap
   is English under the selected sentence), ⚙, ⋯ and feedback.
 - **The passage's menu (⋯):** in the library or not, Save or Remove; the Save passage button
@@ -596,6 +596,28 @@ explanation (about $0.017). Now:
   passage` (the sheet; its offer's `by` says which opened it), and the Read choices table counts
   it; a self-graded card's buttons are offered as `study grading`, a showing for each side, and
   every turn and grade is a pick with `how`: button, card tap or swipe.
+
+### READ-6 A Kindle-like Reader: one header, steady lookups
+**Done** (2026-11-29, for Preview).
+- **One-row header:** Back | the passage's title (one line; its first line when it has none,
+  else "Reader") | Aa | moon / sun. The stack's "Read & learn" header and the toolbar row
+  (EN, ⚙, ⋯, flag) are gone, and the passage sits on the page itself (no card), so more of it
+  fits. Back goes where the Reader was opened from (READ-0 kept: a photographed page's Reader
+  took the camera's place), or Home with nothing behind it.
+- **Aa, Reader settings:** text size and English (On tap / Always / Off, the setting kept as
+  before) first; script, pronunciation, voice, speed; **This passage**: in the library (Save /
+  Remove, as before, no confirmation) and Report a problem.
+- **Night reading:** the moon / sun, remembered on the device. A night palette (`night`,
+  components/ui.tsx) read through a context by the shared pieces (buttons, Listen, the drawer's
+  facts, constructions, the grabber); every other screen keeps `light`.
+- **Word sheet:** the word, Listen and its meaning in one tinted block; Save the last row,
+  always in the same place; Details opens the sheet to one height at once, its content (the wait,
+  the explanation) scrolling inside, so nothing moves when it arrives.
+- **Keeping the selection in view:** the passage moves only as far as needed; a sentence too tall
+  to fit above the sheet keeps the tapped word in view instead of jumping to its start
+  (lib/reader-view.ts `revealDelta`, tested).
+- **Usage:** `english`, `save passage`, `remove from library` keep their names, picked from
+  settings; new `night` and `report a problem`; `passage menu` is gone.
 
 ### READ-2 Page-level glosses
 **Exploratory.** A meaning and dictionary form for every word of a page when it's read, for instant

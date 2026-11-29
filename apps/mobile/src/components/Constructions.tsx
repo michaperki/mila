@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { colors } from './ui'
+import { type Palette, themed } from './ui'
 import type { Construction } from '../lib/types'
 import { useHebrew } from '../state/script'
 
@@ -14,6 +14,7 @@ export function Constructions({ items, v, size = 19, meanings = false, align = '
   items: Construction[]; v: (text: string) => string; size?: number; meanings?: boolean; align?: 'center' | 'start' | 'end'
 }) {
   const he = useHebrew()
+  const box = useBox()
   if (!items.length) return null
   // The row runs right to left, so its start is on the right.
   return <View style={[box.row, { justifyContent: align === 'center' ? 'center' : align === 'start' ? 'flex-end' : 'flex-start' }]}>
@@ -26,7 +27,7 @@ export function Constructions({ items, v, size = 19, meanings = false, align = '
   </View>
 }
 
-const box = StyleSheet.create({
+const useBox = themed((colors: Palette) => StyleSheet.create({
   // Right to left, so the first (most common) chip is on the right.
   row: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch' },
   item: { alignItems: 'center', gap: 2, maxWidth: 150 },
@@ -34,4 +35,4 @@ const box = StyleSheet.create({
   optional: { backgroundColor: 'transparent', borderColor: colors.green, borderStyle: 'dashed' },
   text: { color: colors.green, fontWeight: '600', writingDirection: 'rtl', textAlign: 'center' },
   meaning: { fontSize: 12, lineHeight: 16, color: colors.muted, textAlign: 'center' },
-})
+}))

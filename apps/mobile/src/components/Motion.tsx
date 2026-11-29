@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import Animated, { Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { scheduleOnRN } from 'react-native-worklets'
-import { colors } from './ui'
+import { colors, usePalette } from './ui'
 import { feel } from '../lib/feedback'
 import { DURATION, settle, SHEET_OUT } from '../lib/motion'
 
@@ -114,6 +114,7 @@ export function DraggableSheet({ onDismiss, handle, children, style, onLayout, .
   // hold the view at the size it had when they began, so content that arrived while it slid in
   // (an explanation already cached, with its expression) was cut off and stayed cut off.
   const { height } = useWindowDimensions()
+  const palette = usePalette()
   const y = useSharedValue(height)
   useEffect(() => { y.set(settle(0)) }, [y])
   const pan = Gesture.Pan().activeOffsetY(10).failOffsetX([-20, 20])
@@ -125,7 +126,7 @@ export function DraggableSheet({ onDismiss, handle, children, style, onLayout, .
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }))
   return <Animated.View {...props} onLayout={onLayout} exiting={SHEET_OUT} style={[style, moving]}>
     <GestureDetector gesture={pan}>
-      <View><View style={motion.grabber} />{handle}</View>
+      <View><View style={[motion.grabber, { backgroundColor: palette.line }]} />{handle}</View>
     </GestureDetector>
     {children}
   </Animated.View>

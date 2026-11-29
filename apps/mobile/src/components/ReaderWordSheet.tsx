@@ -5,10 +5,10 @@ import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from '../lib/nav'
 import { ListenButton } from './Listen'
-import { Button, colors, ErrorNotice, Pill, styles, TextButton } from './ui'
+import { Button, ErrorNotice, type Palette, Pill, styles, TextButton, themed, usePalette } from './ui'
 import { DraggableSheet } from './Motion'
 import { Constructions } from './Constructions'
-import { drawer, Section, UnitBox, WordFacts, type WordLookup } from './WordDrawer'
+import { Section, UnitBox, useDrawer, WordFacts, type WordLookup } from './WordDrawer'
 import { APPEAR } from '../lib/motion'
 import { isolateHebrew } from '../lib/bidi'
 import { stripNiqqud } from '../lib/ocr-cleanup'
@@ -24,12 +24,19 @@ import { useHebrew } from '../state/script'
 // constructions, other senses, the expression a word belongs to, and the wait for them) is under
 // Details, which asks for the word's explanation when opened; Save asks for it too, and saves the
 // expression the word leads into if it does, saying so. Study keeps its own drawer (WordDrawer).
+// (2026-11-29, READ-6) The word, Listen and its meaning are one block, read at a glance. Details
+// opens the sheet to one height at once, so what comes into it (the wait, the explanation, long
+// details scrolling inside) moves neither the passage nor Save, which is always the sheet's last
+// row.
 // `reading`: the word vowelled as said in this sentence, from the sentence's quick meanings.
 export function ReaderWordSheet({ lookup, v, reading, style, onLayout, onClose, onPickWord }: {
   lookup: WordLookup; v: (text: string) => string; reading?: string; style?: StyleProp<ViewStyle>; onLayout?: (event: LayoutChangeEvent) => void
   onClose: () => void; onPickWord?: (offset: number) => void
 }) {
   const he = useHebrew()
+  const colors = usePalette()
+  const drawer = useDrawer()
+  const sheet = useSheet()
   const { height: screenHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const scroller = useRef<ScrollView>(null)
@@ -47,6 +54,8 @@ export function ReaderWordSheet({ lookup, v, reading, style, onLayout, onClose, 
   const sentence = tap.sentence
   const said = reading || analysis?.vocalized || tap.text
   const maxHeight = Math.min(screenHeight * 0.82, screenHeight - insets.top - 56)
+  // Details' room, set when it opens and the same whatever fills it.
+  const detailsHeight = Math.round(Math.max(160, Math.min(340, screenHeight * 0.4)))
   const toggleDetails = () => {
     if (!details) { drawerPick('details'); if (!analysis && !busy) void lookup.explain('details') }
     lookup.setDetails(value => !value)
@@ -74,23 +83,28 @@ export function ReaderWordSheet({ lookup, v, reading, style, onLayout, onClose, 
   const same = (a: string, b: string) => a.trim().toLowerCase().replace(/[.,;]/g, '') === b.trim().toLowerCase().replace(/[.,;]/g, '')
   const fuller = analysis?.meaning && meaningShown && !same(analysis.meaning, meaningShown) ? analysis.meaning : ''
 
+  const error = !!lookup.error && (!!meaningShown || details) ? <ErrorNotice message={lookup.error} /> : null
   return <DraggableSheet onDismiss={closing} style={[drawer.sheet, style, { maxHeight }]} accessibilityViewIsModal onLayout={onLayout}
-    handle={<View style={drawer.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closing} hitSlop={10}><Ionicons name="close" size={22} color={colors.muted} /></Pressable>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-        <ListenButton text={said} accessibilityLabel={isPhrase ? 'Hear this phrase' : 'Hear this word'} speed={false} onListen={() => drawerPick('listen')} />
-        <Text style={[drawer.word, he]} numberOfLines={1}>{v(said)}</Text>
+    handle={<View style={sheet.head}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closing} hitSlop={10} style={sheet.close}><Ionicons name="close" size={22} color={colors.muted} /></Pressable>
+      {/* The word, Listen and the meaning here, together. The meaning's place (two lines) is there
+          before the meaning is, so a short wait stays quiet and nothing below it moves. */}
+      <View style={sheet.group}>
+        <View style={sheet.wordLine}>
+          <Text style={[drawer.word, he]} numberOfLines={1}>{v(said)}</Text>
+          <ListenButton text={said} accessibilityLabel={isPhrase ? 'Hear this phrase' : 'Hear this word'} speed={false} onListen={() => drawerPick('listen')} />
+        </View>
+        <View style={sheet.meaning}>
+          {meaningShown
+            ? <Animated.Text key={tap.text + sentence} entering={APPEAR} numberOfLines={2} style={[drawer.meaning, sheet.meaningText]}>{isolateHebrew(v(meaningShown))}</Animated.Text>
+            : !busy && lookup.error ? <Text numberOfLines={2} style={[sheet.quiet, { textAlign: 'right' }]}>No meaning just now. Details may have more.</Text> : null}
+        </View>
       </View>
     </View>}>
-    {/* The meaning's place, two lines, there before the meaning is: a short wait stays quiet. */}
-    <View style={sheet.meaning}>
-      {meaningShown
-        ? <Animated.Text key={tap.text + sentence} entering={APPEAR} numberOfLines={2} style={[drawer.meaning, { flexShrink: 1 }]}>{isolateHebrew(v(meaningShown))}</Animated.Text>
-        : !busy && lookup.error ? <Text numberOfLines={2} style={sheet.quiet}>No meaning just now. Details may have more.</Text> : null}
-    </View>
-    {details && <View style={{ flexShrink: 1 }}>
-      <ScrollView ref={scroller} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} alwaysBounceVertical={false}>
-        {busy && !analysis ? <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={colors.green} /><Text style={styles.copy}>Explaining it in this sentence…</Text></View>
+    {details && <View style={{ height: detailsHeight }}>
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }} alwaysBounceVertical={false}>
+        {error}
+        {busy && !analysis ? <View style={[styles.row, { gap: 8 }]}><ActivityIndicator color={colors.green} /><Text style={sheet.quiet}>Explaining it in this sentence…</Text></View>
           : !analysis ? <Text style={sheet.quiet}>{gloss && !meaningShown ? gloss : 'The full explanation is unavailable just now.'}</Text>
           : <Animated.View entering={APPEAR} style={{ gap: 12 }}>
             {!!fuller && <Text style={drawer.fact}>In this sentence: <Text style={{ color: colors.ink }}>{isolateHebrew(v(fuller))}</Text></Text>}
@@ -114,15 +128,7 @@ export function ReaderWordSheet({ lookup, v, reading, style, onLayout, onClose, 
           </Animated.View>}
       </ScrollView>
     </View>}
-    {!!lookup.error && (!!meaningShown || details) && <ErrorNotice message={lookup.error} />}
-    {/* Details and Save, always both, always the same size. */}
-    <View style={[styles.row, { flexWrap: 'nowrap', gap: 10 }]}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} onPress={toggleDetails} style={sheet.details} hitSlop={6}>
-        <Text style={drawer.toggleLabel}>{details ? 'Less' : 'Details'}</Text><Ionicons name={details ? 'chevron-down' : 'chevron-up'} size={16} color={colors.green} />
-      </Pressable>
-      <Button secondary={mainSaved || !canSave} title={saveTitle} detail={saveDetail} disabled={!canSave}
-        busy={unsaving.has(tapKey(unit ? unit.text : tap.text, sentence))} moment={mainSaved ? null : undefined} onPress={onSave} style={sheet.save} />
-    </View>
+    {!details && error}
     {/* Words dragged across that aren't one phrase are not saved as written: one of them can be. */}
     {isPhrase && !!analysis && !phrase && !!onPickWord && <View style={{ gap: 6 }}>
       <Text style={drawer.label}>Not one phrase · tap a word to save it</Text>
@@ -131,12 +137,26 @@ export function ReaderWordSheet({ lookup, v, reading, style, onLayout, onClose, 
       </View>
     </View>}
     {lookup.firstSave && (wordSaved || phraseSaved) && !saving.size && <TextButton title="Your first word is saved · Study it now" color={colors.green} onPress={() => { drawerPick('study now'); onClose(); router.push('/practice') }} />}
+    {/* Details and Save, always both, always the same size, always last: Save stays put. */}
+    <View style={[styles.row, { flexWrap: 'nowrap', gap: 10 }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} onPress={toggleDetails} style={sheet.details} hitSlop={6}>
+        <Text style={drawer.toggleLabel}>{details ? 'Less' : 'Details'}</Text><Ionicons name={details ? 'chevron-down' : 'chevron-up'} size={16} color={colors.green} />
+      </Pressable>
+      <Button secondary={mainSaved || !canSave} title={saveTitle} detail={saveDetail} disabled={!canSave}
+        busy={unsaving.has(tapKey(unit ? unit.text : tap.text, sentence))} moment={mainSaved ? null : undefined} onPress={onSave} style={sheet.save} />
+    </View>
   </DraggableSheet>
 }
 
-const sheet = StyleSheet.create({
+const useSheet = themed((colors: Palette) => StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  close: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
+  // The word and its meaning, right-aligned under each other in one quiet tint.
+  group: { flex: 1, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8, borderRadius: 16, backgroundColor: colors.band, gap: 2 },
+  wordLine: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   meaning: { minHeight: 52, justifyContent: 'center' },
+  meaningText: { flexShrink: 1, textAlign: 'right' },
   quiet: { fontSize: 14, lineHeight: 20, color: colors.muted },
   details: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, height: 54, minWidth: 84 },
   save: { flex: 1, height: 54, minHeight: 54, paddingVertical: 0 },
-})
+}))

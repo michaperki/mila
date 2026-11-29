@@ -8,10 +8,12 @@ import * as Crypto from 'expo-crypto'
 import { prefetchSpeech, speak, stop as stopSpeaking, useSpeech } from '../lib/speech'
 import { ListenButton } from '../components/Listen'
 import Animated from 'react-native-reanimated'
-import { Button, colors, ErrorNotice, Page, Pill, Pressy, styles } from '../components/ui'
+import { Button, ErrorNotice, light, night, Page, type Palette, PaletteContext, Pressy, styles } from '../components/ui'
+import { StatusBar } from 'expo-status-bar'
 import { useWordLookup } from '../components/WordDrawer'
 import { ReaderWordSheet } from '../components/ReaderWordSheet'
-import { PassageMenu, ReaderSettings } from '../components/ReaderSheets'
+import { ReaderSettings } from '../components/ReaderSheets'
+import { readerTitle, revealDelta } from '../lib/reader-view'
 import { englishMatch } from '../lib/english-match'
 import { APPEAR, REFLOW, SHEET_IN, SHEET_OUT } from '../lib/motion'
 import { feel } from '../lib/feedback'
@@ -53,7 +55,6 @@ export default function Reader() {
   // column of reading width in the middle rather than across the whole screen.
   const landscape = screenWidth > screenHeight
   const side = landscape ? Math.max(insets.left, insets.right, (screenWidth - 640) / 2) : 0
-  const overlaySides = landscape ? [{ left: side, right: side }, reader.overlaySides] : null
   // Height of whatever sits over the bottom of the page (word drawer or sentence bar), so the
   // passage can be padded by it and the active sentence scrolled clear of it.
   const [overlayHeight, setOverlayHeight] = useState(0)
@@ -91,7 +92,14 @@ export default function Reader() {
   const [sayOnTap, setSayOnTap] = useState(true)
   useEffect(() => { void getPref('sayOnTap').then(setSayOnTap) }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
+  // Night reading (the header's moon / sun), remembered on this device.
+  const [dark, setDark] = useState(false)
+  useEffect(() => { void getPref('readerDark').then(setDark) }, [])
+  const palette = dark ? night : light
+  const reader = dark ? READER.night : READER.light
+  const overlaySides = landscape ? [{ left: side, right: side }, reader.overlaySides] : null
+  // The report (FeedbackButton), started from Reader settings once the sheet has gone.
+  const report = useRef<(() => void) | null>(null)
   const [showNiqqud, setShowNiqqud] = useVowels()
   const v = (text: string) => withVowels(text, showNiqqud)
   // The Vowels button only appears for a page that is actually vowelled.
@@ -264,18 +272,22 @@ export default function Reader() {
       const first = wordBoxes.current.get(indexOfFirstWord[active])
       const end = (english === 'tap' && englishBox.current) || wordBoxes.current.get(indexOfLastWord[active])
       const span = english !== 'all' && first && end ? { top: first.y, bottom: end.y + end.height } : null
+      // The selected word (or words), kept in view when the whole sentence can't be (READ-6), so
+      // a long sentence moves only as far as the word needs. Its box is in its line, which with
+      // every translation showing sits a little inside the sentence's band.
+      const from = selected === null ? undefined : wordBoxes.current.get(selected)
+      const to = selected === null ? undefined : wordBoxes.current.get(selectedTo ?? selected) ?? from
+      const inset = english === 'all' ? 8 : 0
       frame.current.measureInWindow((_x, frameY, _w, frameHeight) => run.measureInWindow((_rx, runTop, _rw, runFull) => {
         const runY = span ? runTop + span.top : runTop
         const runHeight = span ? span.bottom - span.top : runFull
-        const top = frameY + 8
-        const bottom = frameY + frameHeight - overlayHeight - 12
-        if (runY >= top && runY + runHeight <= bottom) return
-        const delta = runY < top || runHeight > bottom - top ? runY - top : runY + runHeight - bottom
-        scroller.current?.scrollTo({ y: Math.max(0, scrollY.current + delta), animated: true })
+        const word = from && to ? { top: runTop + inset + Math.min(from.y, to.y), bottom: runTop + inset + Math.max(from.y + from.height, to.y + to.height) } : null
+        const delta = revealDelta({ top: runY, bottom: runY + runHeight }, { top: frameY + 8, bottom: frameY + frameHeight - overlayHeight - 12 }, word)
+        if (delta) scroller.current?.scrollTo({ y: Math.max(0, scrollY.current + delta), animated: true })
       }))
     })
     return () => cancelAnimationFrame(id)
-  }, [active, overlayHeight, english, breakAt, indexOfFirstWord, indexOfLastWord])
+  }, [active, selected, selectedTo, overlayHeight, english, breakAt, indexOfFirstWord, indexOfLastWord])
 
   // Upserts by id, so re-opening the same capture can't create a duplicate. A passage just saved
   // is the one being read, so Continue reading goes to it even before a sentence is selected.
@@ -312,7 +324,10 @@ export default function Reader() {
   // Usage (lib/usage.ts): the toolbar's controls each visit, and the sentence bar's each time a
   // sentence is selected with no word (its ends have no Previous or Next).
   const visit = useVisit()
-  const readerPick = useOffer('reader', recognition ? visit : null, ['tap a word', 'select words', 'english', 'settings', 'passage menu', paged && 'photograph next page'])
+  // (READ-6, 2026-11-29) English and the passage's library and report moved into settings (Aa),
+  // picked there by the names they had: english, save passage, remove from library; new: night,
+  // report a problem.
+  const readerPick = useOffer('reader', recognition ? visit : null, ['tap a word', 'select words', 'settings', 'night', paged && 'photograph next page'])
   const withWords = segments.map((_, i) => i).filter(i => indexOfFirstWord[i] !== undefined)
   const barAt = active === null ? -1 : withWords.indexOf(active)
   const barPick = useOffer('sentence bar', recognition && visit !== null && active !== null && selected === null ? `${visit}:${active}` : null,
@@ -343,7 +358,15 @@ export default function Reader() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick])
   useEffect(() => () => clearSay(), [])
-  if (!recognition) return <Page><Text style={styles.title}>Find something to read.</Text><Button title="Open camera" onPress={() => router.replace('/camera')} /></Page>
+  const toggleDark = () => {
+    const next = !dark
+    readerPick('night', { value: next ? 'on' : 'off' })
+    setDark(next); setPref('readerDark', next)
+  }
+  if (!recognition) return <View style={{ flex: 1, backgroundColor: light.paper }}>
+    <ReaderHeader title="Reader" palette={light} />
+    <Page><Text style={styles.title}>Find something to read.</Text><Button title="Open camera" onPress={() => router.replace('/camera')} /></Page>
+  </View>
 
   // A sentence becomes the active one, its English placed at once from the words' boxes (they
   // don't move when it is), so it never shows for a moment in the wrong place.
@@ -408,10 +431,7 @@ export default function Reader() {
   const word = selected === null || last === null ? null
     : { bare: words.slice(selected, last + 1).map(item => item.bare).join(' '), segment: words[selected].segment }
   const highlighted = dragRange ?? (selected === null ? null : { from: selected, to: last! })
-  const nextEnglish: Record<EnglishMode, EnglishMode> = { tap: 'all', all: 'off', off: 'tap' }
-  const englishLabel: Record<EnglishMode, string> = { tap: 'EN · tap', all: 'EN · all', off: 'EN · off' }
-  const englishSpoken: Record<EnglishMode, string> = { tap: 'for the tapped sentence', all: 'for every sentence', off: 'off' }
-  const cycleEnglish = () => setEnglish(value => { setPref('english', nextEnglish[value]); return nextEnglish[value] })
+  const chooseEnglish = (value: EnglishMode) => { setEnglish(value); setPref('english', value) }
   // Drag across words to explain them together, in any sentence. A mostly horizontal move takes
   // over from the word's tap; positions come from each word's box in its paragraph. The
   // selection stays inside the sentence the drag started in.
@@ -523,34 +543,23 @@ export default function Reader() {
     </AnimatedPressable>
   }
 
-  return <View style={{ flex: 1, backgroundColor: colors.paper }}>
-    {/* The toolbar stays put while the passage scrolls under it. Whole-page listening is gone,
-        since every sentence has its own Listen. */}
-    <View style={[styles.row, reader.toolbar, { paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right }]}>
-      <Pill icon={english === 'off' ? 'eye-off-outline' : 'eye-outline'} label={englishLabel[english]} active={english !== 'off'} onPress={() => { readerPick('english', { value: nextEnglish[english] }); cycleEnglish() }} accessibilityLabel={`English ${englishSpoken[english]}. Change`} />
-      {/* Everything else about how the passage looks and sounds is in Reader settings (⚙), and
-          keeping it in the library in its menu (⋯), so the passage has the screen. */}
-      <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="Reader settings" onPress={() => { readerPick('settings'); setSettingsOpen(true) }} hitSlop={6} style={reader.icon}>
-          <Ionicons name="settings-outline" size={20} color={colors.green} />
-        </Pressy>
-        <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="This passage: library" onPress={() => { readerPick('passage menu'); setMenuOpen(true) }} hitSlop={6} style={reader.icon}>
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.green} />
-        </Pressy>
-      </View>
-      <View>
-        <FeedbackButton variant="icon" screen="reader" context={() => ({ raw: recognition.raw, source: recognition.source, omitted: recognition.omitted, readError: recognition.readError, segments, active, word: word?.bare, sentence: word ? segments[word.segment].he : undefined, gloss: lookup.gloss, analysis: lookup.analysis })} />
-      </View>
-    </View>
+  return <PaletteContext.Provider value={palette}><View style={{ flex: 1, backgroundColor: palette.white }}>
+    <StatusBar style={dark ? 'light' : 'dark'} />
+    {/* One row (READ-6): Back, the passage's title, Reader settings (Aa) and night reading. The
+        passage starts right under it and scrolls beneath it. */}
+    <ReaderHeader title={readerTitle(recognition, titleFrom)} palette={palette} dark={dark} onTheme={toggleDark}
+      onSettings={() => { readerPick('settings'); setSettingsOpen(true) }} />
+    <FeedbackButton variant="none" starter={report} screen="reader" context={() => ({ raw: recognition.raw, source: recognition.source, omitted: recognition.omitted, readError: recognition.readError, segments, active, word: word?.bare, sentence: word ? segments[word.segment].he : undefined, gloss: lookup.gloss, analysis: lookup.analysis })} />
     {/* The scrolling area, measured to keep the active sentence in view. */}
     <View ref={frame} style={{ flex: 1 }}>
     <ScrollView ref={scroller} scrollEnabled={!dragRange} scrollEventThrottle={32} onScroll={event => { scrollY.current = event.nativeEvent.contentOffset.y }}
       onScrollEndDrag={logView} onMomentumScrollEnd={logView} onLayout={event => { viewHeight.current = event.nativeEvent.layout.height }}
       onContentSizeChange={(_width, height) => { contentHeight.current = height; if (!lastView.current) logView() }}
-      contentContainerStyle={[styles.content, { gap: 10, paddingTop: 10, paddingBottom: active !== null ? overlayHeight + 24 : 36, paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right }]}>
-      {active === null && hint && <Text style={[styles.copy, { fontSize: 13, lineHeight: 18 }]}>Tap a word for its meaning, or beside the words for just the sentence’s English. Drag across words for a phrase.</Text>}
+      contentContainerStyle={[styles.content, { gap: 10, paddingTop: 6, paddingBottom: active !== null ? overlayHeight + 24 : 36, paddingLeft: 18 + insets.left, paddingRight: 18 + insets.right }]}>
+      {active === null && hint && <Text style={reader.hint}>Tap a word for its meaning, or beside the words for just the sentence’s English. Drag across words for a phrase.</Text>}
       {!!recognition.readError && <Text style={reader.edge}>Read with basic text recognition, so some letters may be wrong.</Text>}
-      <View style={[styles.card, { gap: 0, paddingVertical: 6, paddingHorizontal: 14 }]}>
+      {/* The passage on the page itself, no card around it, so its lines run nearly edge to edge. */}
+      <View>
         {paragraphs.map((members, p) => {
           const first = segments[members[0]]
           const last = segments[members[members.length - 1]]
@@ -585,40 +594,66 @@ export default function Reader() {
     {/* Sentence bar: moving between sentences is separate from studying a word. */}
     {active !== null && !word && <Animated.View entering={SHEET_IN} exiting={SHEET_OUT} style={[reader.overlay, reader.bar, overlaySides, { paddingBottom: 10 + insets.bottom }]} onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}>
       <Pressable accessibilityRole="button" accessibilityLabel="Previous sentence" disabled={activePosition <= 0} onPress={() => { barPick('previous'); goSentence(-1) }} hitSlop={8} style={[reader.barButton, activePosition <= 0 && { opacity: 0.3 }]}>
-        <Ionicons name="chevron-up" size={20} color={colors.green} /><Text style={reader.barLabel}>Previous</Text>
+        <Ionicons name="chevron-up" size={20} color={palette.green} /><Text style={reader.barLabel}>Previous</Text>
       </Pressable>
       <Text style={reader.barCount}>Sentence {activePosition + 1} of {sentences.length}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Next sentence" disabled={activePosition >= sentences.length - 1} onPress={() => { barPick('next'); goSentence(1) }} hitSlop={8} style={[reader.barButton, activePosition >= sentences.length - 1 && { opacity: 0.3 }]}>
-        <Text style={reader.barLabel}>Next</Text><Ionicons name="chevron-down" size={20} color={colors.green} />
+        <Text style={reader.barLabel}>Next</Text><Ionicons name="chevron-down" size={20} color={palette.green} />
       </Pressable>
       <ListenButton text={segments[active].he} accessibilityLabel="Listen to this sentence" onListen={() => barPick('listen')} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Done with this sentence" onPress={() => { barPick('done'); leaveSentence() }} hitSlop={8}><Ionicons name="close" size={22} color={colors.muted} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Done with this sentence" onPress={() => { barPick('done'); leaveSentence() }} hitSlop={8}><Ionicons name="close" size={22} color={palette.muted} /></Pressable>
     </Animated.View>}
 
     {/* Word drawer: compact by default (meaning and save); details expand on request. */}
     {word && <ReaderWordSheet lookup={lookup} v={v} reading={selected === selectedTo ? tappedWords?.readings[tappedAt] : undefined} onClose={close} onPickWord={offset => { if (selected !== null) select(selected + offset, selected + offset, true) }} style={[overlaySides, { paddingBottom: 12 + insets.bottom }]} onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)} />}
 
-    <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} pick={readerPick} cursive={cursive} setCursive={setCursive} vowelled={vowelled} vowels={showNiqqud} setVowels={setShowNiqqud}
+    <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} pick={readerPick} english={english} setEnglish={chooseEnglish}
+      cursive={cursive} setCursive={setCursive} vowelled={vowelled} vowels={showNiqqud} setVowels={setShowNiqqud}
       size={size} sizes={TEXT_SIZES} resize={resize} sayOnTap={sayOnTap} token={session?.token}
-      setSayOnTap={value => { setSayOnTap(value); setPref('sayOnTap', value); if (!value) { clearSay(); stopSpeaking('say on tap off') } }} />
-    <PassageMenu open={menuOpen} onClose={() => setMenuOpen(false)} saved={saved} busy={busy}
-      onSave={() => { readerPick('save passage'); save() }} onRemove={() => { readerPick('remove from library'); void remove() }} />
+      setSayOnTap={value => { setSayOnTap(value); setPref('sayOnTap', value); if (!value) { clearSay(); stopSpeaking('say on tap off') } }}
+      saved={saved} busy={busy} onSave={() => { readerPick('save passage'); save() }} onRemove={() => { readerPick('remove from library'); void remove() }}
+      onReport={() => { readerPick('report a problem'); setSettingsOpen(false); setTimeout(() => report.current?.(), 450) }} />
+  </View></PaletteContext.Provider>
+}
+
+// The Reader's one-row header: Back, the title (one line, Hebrew or English), Aa and the moon or
+// sun. Back goes where the Reader was opened from (Home, the Library, a word's page; a photographed
+// page's Reader took the camera's place, READ-0), or Home when there is nothing behind it.
+function ReaderHeader({ title, palette, dark, onSettings, onTheme }: { title: string; palette: Palette; dark?: boolean; onSettings?: () => void; onTheme?: () => void }) {
+  const insets = useSafeAreaInsets()
+  const reader = palette.dark ? READER.night : READER.light
+  const back = () => { if (router.canGoBack()) router.back(); else router.replace('/') }
+  return <View style={[reader.header, { paddingTop: insets.top, paddingLeft: 4 + insets.left, paddingRight: 4 + insets.right }]}>
+    <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={4} style={reader.headerButton}>
+      <Ionicons name="chevron-back" size={26} color={palette.ink} />
+    </Pressy>
+    <Text style={reader.title} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header">{title}</Text>
+    {onSettings && <Pressy moment="tick" depth={0.94} accessibilityRole="button" accessibilityLabel="Reader settings: text size, English, script, pronunciation, this passage" onPress={onSettings} hitSlop={4} style={reader.headerButton}>
+      <Text style={reader.aa}>Aa</Text>
+    </Pressy>}
+    {onTheme && <Pressy moment="tick" depth={0.94} accessibilityRole="switch" accessibilityState={{ checked: !!dark }} accessibilityLabel="Night reading" onPress={onTheme} hitSlop={4} style={reader.headerButton}>
+      <Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={22} color={palette.ink} />
+    </Pressy>}
   </View>
 }
 
-const reader = StyleSheet.create({
-  toolbar: { gap: 8, paddingTop: 10, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.paper },
+const makeReader = (colors: Palette) => StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.white },
+  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink, textAlign: 'center', paddingHorizontal: 4 },
+  aa: { fontSize: 19, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
+  hint: { fontSize: 13, lineHeight: 18, color: colors.muted },
   paragraph: { paddingVertical: 7, gap: 2 },
   run: { gap: 2, paddingVertical: 2 },
   // The active sentence: a quiet band behind it; the selected word stands out on top.
-  activeRun: { backgroundColor: '#EFEBDA', borderRadius: 10, marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 6, marginVertical: 2 },
+  activeRun: { backgroundColor: colors.band, borderRadius: 10, marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 6, marginVertical: 2 },
   // The tapped word (or words dragged across): marked within the sentence's band, its box the same
   // size as any word's, so marking it moves nothing.
   selectedWord: { backgroundColor: colors.lime, borderRadius: 4 },
   // In a paragraph drawn as one flow: the active sentence's words, a quiet band with no gaps (each
   // word's box reaches half a space either side), and its English on a row of its own among them
   // (a full-width item in the wrapping row is a row to itself).
-  activeWord: { backgroundColor: '#F3EFE2' },
+  activeWord: { backgroundColor: colors.band },
   englishMatch: { color: colors.ink, backgroundColor: colors.lime },
   flowEnglish: { width: '100%', paddingTop: 1, paddingBottom: 6 },
   edge: { fontSize: 12, color: colors.muted, fontStyle: 'italic' },
@@ -633,9 +668,9 @@ const reader = StyleSheet.create({
   english: { fontSize: 15, lineHeight: 21, color: colors.muted, writingDirection: 'ltr', textAlign: 'left', paddingBottom: 2 },
   overlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   overlaySides: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.line },
-  icon: { width: 38, height: 36, alignItems: 'center', justifyContent: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },
   barButton: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   barLabel: { fontSize: 14, fontWeight: '600', color: colors.green },
   barCount: { fontSize: 13, color: colors.muted },
 })
+const READER = { light: makeReader(light), night: makeReader(night) }

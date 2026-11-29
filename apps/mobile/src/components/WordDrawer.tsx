@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated from 'react-native-reanimated'
 import { ListenButton } from './Listen'
-import { Button, colors, ErrorNotice, Pill, styles, TextButton } from './ui'
+import { Button, colors, ErrorNotice, light, type Palette, Pill, styles, TextButton, themed } from './ui'
 import { DraggableSheet } from './Motion'
 import { Constructions } from './Constructions'
 import { APPEAR } from '../lib/motion'
@@ -136,7 +136,8 @@ export function useWordLookup(session: Session | null, { quick = '', quickPendin
       ...next.context, word: next.text, ...(next.phrase ? { phrase: true } : {}), saved,
       ...(next.card ? { place: next.card.at, ...(next.card.lemma ? { lemma: next.card.lemma } : {}), glossed: !!next.card.meaning } : {}),
     })
-    const looked = lookedUp.current = id ? { id, at: now(), ...(next.defer ? { deferred: true } : {}) } : null
+    lookedUp.current = id ? { id, at: now(), ...(next.defer ? { deferred: true } : {}) } : null
+    const looked = lookedUp.current
     if (known?.analysis) { onPhone(next.act, 'explanation', 'saved with the word from this sentence: no request'); setAnalysis(known.analysis); setGloss(known.analysis.meaning); setBusy(false); return }
     if (known) setGloss(known.meaning)
     // The reader's word: its quick meaning (or the one saved) is shown; the explanation waits for
@@ -502,6 +503,7 @@ export function WordDrawer({ lookup, v, style, onLayout, onClose = lookup.close,
 // under Details).
 export function UnitBox({ lookup, v }: { lookup: WordLookup; v: (text: string) => string }) {
   const he = useHebrew()
+  const drawer = useDrawer()
   const { phrase, isPattern, fillsPattern, patternFirst } = lookup
   if (!phrase) return null
   return <Animated.View entering={APPEAR} style={[drawer.phrase, { flexDirection: 'column', alignItems: 'flex-start', gap: 2, paddingRight: 10, paddingVertical: 8 }]}>
@@ -516,12 +518,14 @@ export function UnitBox({ lookup, v }: { lookup: WordLookup; v: (text: string) =
 }
 
 export function Section({ label, children }: { label: string; children: ReactNode }) {
+  const drawer = useDrawer()
   return <View style={{ gap: 4 }}><Text style={drawer.label}>{label}</Text>{children}</View>
 }
 
 // Dictionary entry (form, other senses, root, grammar) and an optional note, always in this order.
 export function WordFacts({ analysis, gloss, v }: { analysis: WordAnalysis; gloss: string; v: (text: string) => string }) {
   const he = useHebrew()
+  const drawer = useDrawer()
   const grammar = [analysis.partOfSpeech, analysis.binyan, analysis.form].filter(Boolean).join(' · ')
   const showLemma = !!analysis.lemma && stripNiqqud(analysis.lemma) !== stripNiqqud(analysis.vocalized || analysis.word)
   const senses = otherSenses(analysis.lemmaMeaning || '', gloss)
@@ -572,7 +576,8 @@ const builtOf = (unit: Phrase): Built => (!unit.literal ? {} : {
   ...(unit.literalNote ? { literalNote: unit.literalNote } : {}),
 })
 
-export const drawer = StyleSheet.create({
+// The drawer's styles in a palette (useDrawer, the reader's sheet at night); `drawer` is Study's.
+const makeDrawer = (colors: Palette) => StyleSheet.create({
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 14, gap: 10, backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 12 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   word: { fontSize: 26, lineHeight: 38, fontWeight: '600', color: colors.ink, writingDirection: 'rtl', flexShrink: 1 },
@@ -593,3 +598,5 @@ export const drawer = StyleSheet.create({
   detailsToggle: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 10, height: 50 },
   toggleLabel: { fontSize: 14, fontWeight: '600', color: colors.green },
 })
+export const drawer = makeDrawer(light)
+export const useDrawer = themed(makeDrawer)

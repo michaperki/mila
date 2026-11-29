@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { colors, Pressy } from './ui'
+import { type Palette, Pressy, themed, usePalette } from './ui'
 import { feel } from '../lib/feedback'
 import { setRate, setVoice, speak, stop, useSpeech, type Voice, VOICES } from '../lib/speech'
 import { nextRate, rateLabel } from '../lib/speech-text'
@@ -14,6 +14,8 @@ import { useSession } from '../state/session'
 // `onListen`: told each time it is pressed (usage, lib/usage.ts).
 export function ListenButton({ text, accessibilityLabel, size = 22, speed = true, onListen }: { text: string | string[]; accessibilityLabel: string; size?: number; speed?: boolean; onListen?: () => void }) {
   const { session } = useSession()
+  const colors = usePalette()
+  const listen = useListen()
   const { playing, loading, rate, voice } = useSpeech()
   const key = Array.isArray(text) ? text.join(' ') : text
   const on = playing === key
@@ -55,6 +57,8 @@ function VoiceChoice({ at, voice, onChoose, onClose }: { at: { x: number; y: num
   const { width, height } = useWindowDimensions()
   const cardWidth = 220, cardHeight = 116
   const left = Math.min(Math.max(12, at.x - cardWidth / 2), width - cardWidth - 12)
+  const colors = usePalette()
+  const listen = useListen()
   const top = at.y - cardHeight - 8 > 40 ? at.y - cardHeight - 8 : Math.min(at.y + at.height + 8, height - cardHeight - 12)
   return <Modal transparent animationType="fade" onRequestClose={onClose}>
     <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} />
@@ -71,10 +75,10 @@ function VoiceChoice({ at, voice, onChoose, onClose }: { at: { x: number; y: num
   </Modal>
 }
 
-const listen = StyleSheet.create({
+const useListen = themed((colors: Palette) => StyleSheet.create({
   badge: { position: 'absolute', right: -3, bottom: -3, fontSize: 9, fontWeight: '800', color: colors.green, opacity: 0.7 },
   card: { position: 'absolute', padding: 6, gap: 4, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   detail: { fontSize: 12, color: colors.muted },
-})
+}))

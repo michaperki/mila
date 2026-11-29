@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type MutableRefObject, useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { router } from '../lib/nav'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -9,7 +9,9 @@ import { useSession } from '../state/session'
 
 // "Report" for testing in the field: a note plus a snapshot of what the app saw,
 // captured at the moment the button was tapped. Read them with `npm run feedback` in apps/web.
-export function FeedbackButton({ screen, context, variant = 'pill' }: { screen: string; context: () => unknown; variant?: 'pill' | 'icon' | 'overlay' }) {
+// `variant: 'none'` draws no button: the report is started from elsewhere through `starter` (the
+// Reader's, from its settings sheet).
+export function FeedbackButton({ screen, context, variant = 'pill', starter }: { screen: string; context: () => unknown; variant?: 'pill' | 'icon' | 'overlay' | 'none'; starter?: MutableRefObject<(() => void) | null> }) {
   const { session } = useSession()
   const [snapshot, setSnapshot] = useState<unknown>(undefined)
   const [open, setOpen] = useState(false)
@@ -21,6 +23,7 @@ export function FeedbackButton({ screen, context, variant = 'pill' }: { screen: 
     if (!session) { router.push('/login'); return }
     setSnapshot(context()); setNote(''); setError(null); setSent(false); setOpen(true)
   }
+  useEffect(() => { if (starter) starter.current = start })
   const send = async () => {
     if (!session || !note.trim() || busy) return
     setBusy(true); setError(null)
@@ -28,7 +31,7 @@ export function FeedbackButton({ screen, context, variant = 'pill' }: { screen: 
     catch (failure) { setError((failure as Error).message) } finally { setBusy(false) }
   }
   return <>
-    {variant !== 'overlay' ? <Pill icon="flag-outline" label={variant === 'pill' ? 'Report' : undefined} onPress={start} accessibilityLabel="Report a problem" />
+    {variant === 'none' ? null : variant !== 'overlay' ? <Pill icon="flag-outline" label={variant === 'pill' ? 'Report' : undefined} onPress={start} accessibilityLabel="Report a problem" />
       : <Pressable accessibilityRole="button" accessibilityLabel="Report a problem" onPress={start} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#00000066', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="flag-outline" size={19} color={colors.white} /></Pressable>}
     <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' }}>

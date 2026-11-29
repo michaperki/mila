@@ -31,4 +31,5 @@ export const router = {
   replace: ((...args: Parameters<Replace>) => { if (once('replace', args[0])) expoRouter.replace(...args) }) as Replace,
   dismissTo: ((...args: Parameters<DismissTo>) => { if (once('dismissTo', args[0])) expoRouter.dismissTo(...args) }) as DismissTo,
   back: () => { if (once('back')) expoRouter.back() },
+  canGoBack: () => expoRouter.canGoBack(),
 }

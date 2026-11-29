@@ -43,8 +43,9 @@ function Navigator() {
     <Stack.Screen name="signup" options={{ title: 'Create account' }} />
     <Stack.Screen name="camera" options={{ title: 'Read a page' }} />
     {/* The reader also turns sideways, for a book held in landscape or longer lines; every other
-        screen stays upright. (app.json allows landscape for the app as a whole.) */}
-    <Stack.Screen name="reader" options={{ title: 'Read & learn', orientation: 'default' }} />
+        screen stays upright. (app.json allows landscape for the app as a whole.) It draws its own
+        one-row header (READ-6); the swipe back from the edge is the stack's, as on every screen. */}
+    <Stack.Screen name="reader" options={{ title: 'Reader', headerShown: false, orientation: 'default' }} />
     <Stack.Screen name="compose" options={{ title: 'Read Hebrew text' }} />
     <Stack.Screen name="practice" options={{ title: 'Study' }} />
     <Stack.Screen name="word" options={{ title: 'Word' }} />
