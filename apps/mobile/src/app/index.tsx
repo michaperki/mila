@@ -131,9 +131,13 @@ export default function Home() {
   const go = (path: '/camera' | '/compose' | '/library') => { setReading(false); router.push(path) }
   // Usage (lib/usage.ts): Home's controls, and the Read sheet's choices each time it is open.
   const shownNow = useVisit()
-  const homePick = useOffer('home', shownNow, ['read', 'library', 'study', 'your words', 'account', !!tree && 'touch the tree'])
+  // Read (2026-11-29): with a passage to come back to, it goes straight back to where reading
+  // stopped (`resume reading`); New opens the ways to start another (`new passage`). With none,
+  // Read opens them (`read`). The sheet's showing says which opened it (its offer's `by`).
+  const resumable = !!session && !!lastRead
+  const homePick = useOffer('home', shownNow, [resumable ? 'resume reading' : 'read', 'new passage', 'library', 'study', 'your words', 'account', !!tree && 'touch the tree'])
   const starters = !!session && !lastRead
-  const readPick = useOffer('read', reading ? shownNow : null, [starters && 'starters', 'photo', 'paste', !!session && !!lastRead && 'continue', 'dismiss'])
+  const readPick = useOffer('read', reading ? shownNow : null, [starters && 'starters', 'photo', 'paste', 'dismiss'])
   const touched = useCallback((part: BonsaiPart) => { homePick('touch the tree', { value: part }); feel(part === 'foliage' ? 'tick' : 'select') }, [homePick])
 
   // Said only once it is known, so it never shows a young tree's line that then changes;
@@ -162,23 +166,31 @@ export default function Home() {
       <ErrorNotice message={openError} />
       <View style={home.actions}>
         <View style={home.action}>
-          <Button secondary title="Read" style={home.button} onPress={() => { homePick('read'); setReading(true) }} />
-          <TextButton title="Library" onPress={() => { homePick('library'); router.push('/library') }} />
+          <Button secondary title="Read" style={home.button} busy={opening} detail={resumable ? `Continue · ${lastRead!.title}` : undefined}
+            onPress={() => { if (resumable) { homePick('resume reading'); void continueReading() } else { homePick('read'); setReading(true) } }} />
+          {/* A new passage (a photo, pasted text) is always one tap away, beside the Library. */}
+          <View style={home.links}>
+            <Pressy moment={null} depth={0.95} accessibilityRole="button" accessibilityLabel="New passage: photograph a page or paste text" hitSlop={6}
+              onPress={() => { homePick('new passage'); setReading(true) }} style={home.link}>
+              <Ionicons name="add" size={16} color={colors.muted} /><Text style={home.linkLabel}>New</Text>
+            </Pressy>
+            <Pressy moment={null} depth={0.95} accessibilityRole="button" hitSlop={6} onPress={() => { homePick('library'); router.push('/library') }} style={home.link}>
+              <Text style={home.linkLabel}>Library</Text>
+            </Pressy>
+          </View>
         </View>
         <View style={home.action}>
-          {/* Green when Mila has something new to suggest: information, never a badge. */}
-          <Button secondary={!next && !round} title="Study" style={home.button}
-            detail={session && round ? `Continue · ${round.at} of ${round.of}${round.since ? ` · ${round.since}` : ''}` : session && next ? `${next.label} · ${next.entry.lemma}`
-              : session && entries.length ? `${pool.started.length} words started · ${pool.unstarted.length} not yet` : undefined}
+          {/* Just Study, unless a round is under way: then where it stands. */}
+          <Button secondary={!round} title="Study" style={home.button}
+            detail={session && round ? `Continue · ${round.at} of ${round.of}${round.since ? ` · ${round.since}` : ''}` : undefined}
             onPress={() => { homePick('study', { value: !session ? 'signed out' : round ? 'continue a round' : next ? 'suggested' : 'plain' }); router.push(session ? '/practice' : '/login') }} />
           <TextButton title="Your words" onPress={() => { homePick('your words'); router.push('/vocabulary') }} />
         </View>
       </View>
     </View>
 
-    {reading && <ReadSheet lastRead={session ? lastRead : null} opening={opening} onClose={() => { readPick('dismiss'); setReading(false) }}
-      onCamera={() => { readPick('photo'); go('/camera') }} onPaste={() => { readPick('paste'); go('/compose') }} onStarters={starters ? () => { readPick('starters'); go('/library') } : undefined}
-      onContinue={() => { readPick('continue'); void continueReading() }} />}
+    {reading && <ReadSheet onClose={() => { readPick('dismiss'); setReading(false) }}
+      onCamera={() => { readPick('photo'); go('/camera') }} onPaste={() => { readPick('paste'); go('/compose') }} onStarters={starters ? () => { readPick('starters'); go('/library') } : undefined} />}
   </View>
 }
 
@@ -194,10 +206,11 @@ function continueFrom(texts: TextDoc[], remembered: LastRead | null): LastRead |
   return { ...remembered, title: read?.id === doc.id ? read.title : remembered.title }
 }
 
-// The ways a new text comes in: a photo of a page, pasted text, or the passage being read.
-// Until something has been read, the starter passages every library begins with are offered too.
-function ReadSheet({ lastRead, opening, onClose, onCamera, onPaste, onStarters, onContinue }: {
-  lastRead: LastRead | null; opening: boolean; onClose: () => void; onCamera: () => void; onPaste: () => void; onStarters?: () => void; onContinue: () => void
+// The ways a new text comes in: a photo of a page or pasted text (the passage being read is
+// Read itself). Until something has been read, the starter passages every library begins with
+// are offered too.
+function ReadSheet({ onClose, onCamera, onPaste, onStarters }: {
+  onClose: () => void; onCamera: () => void; onPaste: () => void; onStarters?: () => void
 }) {
   const insets = useSafeAreaInsets()
   return <View style={StyleSheet.absoluteFill}>
@@ -209,7 +222,6 @@ function ReadSheet({ lastRead, opening, onClose, onCamera, onPaste, onStarters, 
       {onStarters && <Option icon="book-outline" title="Starter passages" detail="Beginner, intermediate and advanced" onPress={onStarters} />}
       <Option icon="camera-outline" title="Photograph a page" detail="A book, a sign, a letter" onPress={onCamera} />
       <Option icon="clipboard-outline" title="Paste text" detail="Hebrew from anywhere" onPress={onPaste} />
-      {lastRead && <Option icon="book-outline" title="Continue reading" detail={lastRead.title} busy={opening} onPress={onContinue} />}
     </DraggableSheet>
   </View>
 }
@@ -244,6 +256,9 @@ const home = StyleSheet.create({
   line: { fontSize: 16, lineHeight: 23, color: colors.ink, textAlign: 'center', opacity: 0.8 },
   actions: { flexDirection: 'row', gap: 12 },
   action: { flex: 1, gap: 0 },
+  links: { flexDirection: 'row', justifyContent: 'center', gap: 18 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 10 },
+  linkLabel: { fontSize: 15, fontWeight: '600', color: colors.muted },
   button: { minHeight: 56 },
   scrim: { backgroundColor: '#2A252038' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, paddingHorizontal: 16, gap: 6, backgroundColor: colors.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24 },

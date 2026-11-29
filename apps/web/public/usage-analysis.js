@@ -16,14 +16,15 @@
 // from the fixed tracker (`nv: 2`, 2026-11-26 v2): v1's saw the launch and nothing after.
 export const COVERAGE = [
   { surface: 'screens', what: 'Every screen change in the app: where from, how (push, Back, replace, unknown), time on the screen before', since: '2026-11-26 (v2)' },
-  { surface: 'home', what: 'Read, Library, Study (and what it offered: continue a round, a suggestion), Your words, Account, touching the tree', since: '2026-11-26' },
-  { surface: 'read', what: 'Home → Read sheet: starters, photo, paste, continue, dismiss', since: '2026-11-26' },
+  { surface: 'home', what: 'Resume reading (Read with a passage to come back to: straight to it) or read (Read with none: the sheet), new passage (the sheet), Library, Study (and what it offered: continue a round, a suggestion), Your words, Account, touching the tree', since: '2026-11-29 (resume reading)' },
+  { surface: 'read', what: 'Home → Read sheet, opened by read or new passage (its offer’s by): starters, photo, paste, dismiss', since: '2026-11-29 (no continue)' },
   { surface: 'camera', what: 'Capture and Live once the camera is ready, choose a photo, paste, about, read this passage, cancel; outcomes: opened reader, no text, read failed', since: '2026-11-26' },
   { surface: 'compose', what: 'Type or paste, Translate & read once there is text; outcomes: opened reader, read failed', since: '2026-11-26 (v2)' },
   { surface: 'reader', what: 'Tap a word, select words, English, settings (picks in it: cursive, vowels, text size, say on tap, voice, speed), passage menu (save passage, remove from library), photograph next page', since: '2026-11-29 (settings and passage menu)' },
   { surface: 'sentence bar', what: 'Previous and next where there is one, listen, done', since: '2026-11-26' },
   { surface: 'reader drawer', what: 'Close, listen, Details once there are details, save / undo, in your words, pick a word, save just the word, save the pattern, study now', since: '2026-11-26' },
   { surface: 'study card', what: 'Top bar: done, previous (not on the first card), next, new round, settings, why; tap a word once the answer shows a sentence; picks (not offered): show answer, still learning, knew it', since: '2026-11-29 (grading buttons)' },
+  { surface: 'study grading', what: 'A self-graded card’s buttons, a showing for each side: show answer before it is turned, still learning and knew it after; picks say how (button, card tap, swipe), a tap back to the question is show question', since: '2026-11-29' },
   { surface: 'study drawer', what: 'A word tapped on a card: as the reader drawer, plus More', since: '2026-11-26' },
   { surface: 'study settings', what: 'Each setting, new sentences, cursive answers, close', since: '2026-11-26' },
   { surface: 'study welcome back', what: 'Continue, new round', since: '2026-11-26' },
@@ -31,7 +32,7 @@ export const COVERAGE = [
   { surface: 'your words', what: 'Study, search, status filter, theme, open a word', since: '2026-11-26' },
   { surface: 'word page', what: 'Listen, mark known / undo, all forms, root, stages (fold, mark known, undo, study now), built on, expressions, its words, open passage, delete', since: '2026-11-26 (v2)' },
   { surface: 'library', what: 'Search, sort, open a passage (which row), passage menu (long press or …) and its choice, rename, delete, photos waiting: read again, delete; pull to refresh', since: '2026-11-26 (v2)' },
-  { surface: 'account', what: 'Every setting and button, check for updates (outcomes: update found, already latest, failed), Learning Insights, debug capture (start, stop, outcomes); panels seen: AI spend, Learning Insights, debug capture, temporary password', since: '2026-11-26 (v2)' },
+  { surface: 'account', what: 'A compact list: check for updates (outcomes: update found, already latest, failed), every preference, rows opened (change password, privacy, ai spend, open debug capture, temporary password: value open or close), data actions, sign out, delete; developer tools: AI spend, Learning Insights, debug capture (start, stop, outcomes), testers’ passwords, seen as panels', since: '2026-11-29 (list)' },
   { surface: 'waits', what: 'Photo → readable passage (from the shutter, a photo chosen, or Read this passage on a live result, to the Reader opening on it); Listen → its sound starting. Each: what became visible and when, failures, or how it was left before', since: '2026-11-27' },
   { surface: 'word lookups', what: 'From the lookups’ own events: first meaning shown (the sentence’s quick meaning counts), Details becoming available, failures, how the drawer was left', since: '2026-11-27 (meaning times before this missed the quick meaning, so earlier Reader lookups are left out)' },
   { surface: 'import', what: 'Task, preview changes once something is pasted, apply, undo; outcomes: previewed, applied, nothing to change, failed', since: '2026-11-26 (v2)' },
@@ -150,24 +151,29 @@ export function backtracks(events, threshold = 3000) {
 }
 
 // The Read sheet, each time it was open: what it offered, what was chosen (or that it was
-// dismissed), and whether a passage was then opened before Home came back.
+// dismissed), and whether a passage was then opened before Home came back; with Read on Home
+// going straight back to a passage (resume reading), which opens no sheet.
 export function readSheet(events) {
   const rows = new Map(), offered = new Map(), tracked = trackedSessions(events)
   let showings = 0
   for (const list of sessionsOf(events).values()) {
     const groups = new Map()
     list.forEach((event, i) => {
+      // Read on Home going straight back to the passage (2026-11-29): a choice of its own, made
+      // without the sheet.
+      if (event.surface === 'home' && event.type === 'pick' && event.option === 'resume reading') { groups.set(`resume:${event.id}`, { options: new Set(), pick: { event, i }, direct: true }); return }
       if (event.surface !== 'read') return
       if (event.type === 'offer') {
         const group = groupOf(event)
-        if (!groups.has(group)) { groups.set(group, { options: new Set(), pick: null }); showings++ }
+        // Opened by New (a passage to resume was there) or by Read (none was).
+        if (!groups.has(group)) { groups.set(group, { options: new Set(), pick: null, from: event.by === 'home: new passage' ? 'New' : null }); showings++ }
         for (const name of event.options ?? []) groups.get(group).options.add(name)
       }
       if (event.type === 'pick' && groups.has(event.group) && !groups.get(event.group).pick) groups.get(event.group).pick = { event, i }
     })
-    for (const { options, pick } of groups.values()) {
+    for (const { options, pick, direct, from } of groups.values()) {
       for (const name of options) offered.set(name, (offered.get(name) ?? 0) + 1)
-      const choice = pick?.event.option ?? 'nothing recorded'
+      const choice = direct ? 'resume reading (Home, no sheet)' : `${pick?.event.option ?? 'nothing recorded'}${from ? ` (sheet opened by ${from})` : ''}`
       if (!rows.has(choice)) rows.set(choice, { choice, chosen: 0, read: 0, checked: 0, examples: [] })
       const row = rows.get(choice)
       row.chosen++

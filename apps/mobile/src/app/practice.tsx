@@ -689,6 +689,7 @@ export default function Practice() {
   // answered by its choice, so a swipe only moves on.
   const swiped = (side: Side) => {
     if (choices || !answerable) return go(1)
+    pick('study grading', side === 'right' ? 'knew it' : 'still learning', null, { how: 'swipe' })
     return go(1, true, answer(side === 'right'))
   }
 
@@ -697,7 +698,7 @@ export default function Practice() {
   // An English word held on this card's question side (holdWord).
   const holdHere = (index: number) => { if (form) void holdWord(card, entry, form, shownAs?.variant ?? 0, index) }
   const letGo = () => setHolding(null)
-  const flipHere = () => { if (tapped()) { feel('reveal'); turnOver() } }
+  const flipHere = () => tapTurn()
   const showEnglish = () => {
     if (helped[position]?.includes('english')) return
     feel('tick')
@@ -716,10 +717,13 @@ export default function Practice() {
   // (2026-11-29): Show answer before it is turned over, then Still learning and Knew it, which do
   // what a swipe left or right does (swiping still works).
   const selfGraded = !choices && answerable
-  // Logged as picks on the card's showing (whether a card is graded this way is known only here,
-  // after the hooks that offer the top bar's controls).
-  const grade = (knew: boolean) => { pick('study card', knew ? 'knew it' : 'still learning'); go(1, true, answer(knew)) }
-  const showAnswer = () => { pick('study card', 'show answer'); feel('reveal'); turnOver() }
+  // Usage: the buttons are offered as a surface of their own ('study grading', GradingControls),
+  // one showing per side of the card, so what was there before and after it was turned is known;
+  // every turn and grade is a pick on it with `how`: the button, a tap on the card, or a swipe.
+  const gradePick = (option: string, how: 'button' | 'card tap' | 'swipe') => { if (selfGraded) pick('study grading', option, null, { how }) }
+  const grade = (knew: boolean) => { gradePick(knew ? 'knew it' : 'still learning', 'button'); go(1, true, answer(knew)) }
+  const showAnswer = () => { gradePick('show answer', 'button'); feel('reveal'); turnOver() }
+  const tapTurn = () => { if (tapped()) { gradePick(flipped ? 'show question' : 'show answer', 'card tap'); feel('reveal'); turnOver() } }
   const hint = checkpoint
     ? (!answerable ? (loaded && 'error' in loaded ? 'The forms could not be loaded, so swipe to skip this one.' : '')
       : flipped ? '' : 'Say them to yourself, then check.')
@@ -746,7 +750,7 @@ export default function Practice() {
       <SwipeCard card={position} onSwipe={swiped} onDrag={onDrag} hints={choices || !answerable ? undefined : HINTS}>
         <Animated.View key={position} entering={way === 'next' ? CARD_IN : CARD_BACK_IN}>
           {checkpoint
-            ? <FlipCard flipped={flipped} onPress={() => { if (tapped()) { feel('reveal'); turnOver() } }} style={[styles.card, practice.card]}
+            ? <FlipCard flipped={flipped} onPress={tapTurn} style={[styles.card, practice.card]}
               accessibilityLabel={flipped ? 'Answer side' : 'Question side'}
               front={<ScriptContext.Provider value="print"><CheckpointSide entry={entry} stage={checkpoint} rows={rows} loading={!loaded} answer={false} v={vQuestion} /></ScriptContext.Provider>}
               back={<ScriptContext.Provider value="answers"><CheckpointSide entry={entry} stage={checkpoint} rows={rows} loading={!loaded} answer v={vAnswer} /></ScriptContext.Provider>} />
@@ -768,7 +772,7 @@ export default function Practice() {
                   <Text style={practice.showEnglish}>{viewing ? 'Show your answer' : 'Show the question'}</Text>
                 </Pressable>}
               </Pressable>
-              : <FlipCard flipped={flipped} onPress={() => { if (tapped()) { feel('reveal'); turnOver() } }} style={[styles.card, practice.card]}
+              : <FlipCard flipped={flipped} onPress={tapTurn} style={[styles.card, practice.card]}
                 accessibilityLabel={flipped ? 'Answer side' : 'Question side'}
                 front={<>
                   <CardHead label={form ? stage?.label : 'Word'} />
@@ -781,19 +785,27 @@ export default function Practice() {
         </Animated.View>
       </SwipeCard>
       {/* One row, the same height before and after the card is turned, so nothing moves. */}
-      {selfGraded && <View style={practice.controls}>
-        {!flipped
-          ? <Button title="Show answer" onPress={showAnswer} style={{ flex: 1 }} />
-          : <>
-            <Button secondary title={answered === false ? 'Still learning ✓' : 'Still learning'} onPress={() => grade(false)} style={{ flex: 1 }} />
-            <Button title={answered === true ? 'Knew it ✓' : 'Knew it'} onPress={() => grade(true)} style={{ flex: 1 }} />
-          </>}
-      </View>}
+      {selfGraded && <GradingControls position={position} flipped={flipped} answered={answered} onShow={showAnswer} onGrade={grade} />}
       {/* Room for the line is kept while there is none, so the card doesn't move when it appears. */}
       <Text style={[practice.hint, { minHeight: 22 }]}>{hint}</Text>
     </ScrollView>
     <WordDrawer lookup={lookup} v={v} style={{ paddingBottom: 12 + insets.bottom }} />
     {sheet}
+  </View>
+}
+
+// A self-graded card's buttons: Show answer before it is turned, Still learning and Knew it after,
+// in one row of one height. Offered for usage (lib/usage.ts) as 'study grading', a showing for
+// each side of each card.
+function GradingControls({ position, flipped, answered, onShow, onGrade }: { position: number; flipped: boolean; answered?: boolean; onShow: () => void; onGrade: (knew: boolean) => void }) {
+  useOffer('study grading', `${position}:${flipped ? 'answer' : 'question'}`, flipped ? ['still learning', 'knew it'] : ['show answer'])
+  return <View style={practice.controls}>
+    {!flipped
+      ? <Button title="Show answer" onPress={onShow} style={{ flex: 1 }} />
+      : <>
+        <Button secondary title={answered === false ? 'Still learning ✓' : 'Still learning'} onPress={() => onGrade(false)} style={{ flex: 1 }} />
+        <Button title={answered === true ? 'Knew it ✓' : 'Knew it'} onPress={() => onGrade(true)} style={{ flex: 1 }} />
+      </>}
   </View>
 }
 

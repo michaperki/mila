@@ -54,7 +54,7 @@ export function Button({ title, detail, onPress, disabled, secondary, busy, styl
     style={[{ minHeight: 50, paddingHorizontal: 20, paddingVertical: detail ? 8 : 13, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: secondary ? colors.lime : colors.green, opacity: disabled || busy ? 0.5 : 1 }, style]}>
     {busy ? <ActivityIndicator color={secondary ? colors.green : colors.white} /> : <>
       <Text style={{ fontSize: 16, fontWeight: '600', color: secondary ? colors.green : colors.white }}>{title}</Text>
-      {!!detail && <Text style={{ fontSize: 12, color: secondary ? colors.green : colors.white, opacity: 0.8 }}>{detail}</Text>}
+      {!!detail && <Text numberOfLines={1} style={{ fontSize: 12, color: secondary ? colors.green : colors.white, opacity: 0.8 }}>{detail}</Text>}
     </>}
   </Pressy>
 }

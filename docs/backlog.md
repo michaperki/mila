@@ -581,6 +581,22 @@ explanation (about $0.017). Now:
   the same sentence and scroll: each Reader keeps the passage it opened on. Several pages in one
   capture is for later.
 
+### HOME-1 Home and Account, simpler
+**Done** (2026-11-29, for Preview).
+- **Home:** Study is just Study, with where a round stands while one is under way. With a
+  passage to come back to, Read goes straight back to where reading stopped (it says which);
+  New beside the Library opens Photograph a page and Paste text (and the starters until something
+  has been read); with nothing to resume, Read opens those choices. The Read sheet no longer
+  offers Continue reading.
+- **Account:** one compact list, in groups: App (version, Check for updates at the top),
+  Preferences, Account (password, privacy, sign out, delete), Your data, and Developer tools (AI
+  spend, Learning Insights, debug capture, testers' passwords) for the developers. Spend amounts
+  have a column of their own, so long labels wrap.
+- **Usage:** Home's `resume reading` (straight back, no sheet) is told from `read` and `new
+  passage` (the sheet; its offer's `by` says which opened it), and the Read choices table counts
+  it; a self-graded card's buttons are offered as `study grading`, a showing for each side, and
+  every turn and grade is a pick with `how`: button, card tap or swipe.
+
 ### READ-2 Page-level glosses
 **Exploratory.** A meaning and dictionary form for every word of a page when it's read, for instant
 lookups and exposure counting. Raises the cost of every page; needs a measured estimate before

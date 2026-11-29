@@ -29,6 +29,23 @@ describe('usage analysis', () => {
     const camera = abandoned(events).find((row: any) => row.screen === 'camera')
     expect(camera).toMatchObject({ started: 1, abandoned: 1, by: { 'nothing tried': 1 } })
   })
+  it('tells Read going straight back to a passage from the sheet opened by New or by Read', () => {
+    seq = 0
+    const byNew = e(10, 'offer', { surface: 'read', options: ['photo', 'paste', 'dismiss'], by: 'home: new passage' })
+    const byRead = e(30, 'offer', { surface: 'read', options: ['starters', 'photo', 'paste', 'dismiss'], by: 'home: read' })
+    const events = [
+      nav(0, null, 'index', 'open'),
+      e(1, 'pick', { surface: 'home', option: 'resume reading' }), nav(2, 'index', 'reader', 'push', 2000), nav(8, 'reader', 'index', 'back', 6000),
+      e(9, 'pick', { surface: 'home', option: 'new passage' }), byNew, e(11, 'pick', { surface: 'read', option: 'paste', group: byNew.id }), nav(12, 'index', 'compose', 'push', 4000),
+      nav(20, 'compose', 'index', 'back', 8000),
+      e(29, 'pick', { surface: 'home', option: 'read' }), byRead, e(31, 'pick', { surface: 'read', option: 'dismiss', group: byRead.id }),
+    ]
+    const read = readSheet(events)
+    expect(read.showings).toBe(2)
+    expect(read.rows.map(({ choice, chosen, read: opened }: any) => [choice, chosen, opened]).sort()).toEqual([
+      ['dismiss', 1, 0], ['paste (sheet opened by New)', 1, 0], ['resume reading (Home, no sheet)', 1, 1],
+    ])
+  })
   it('counts a control in the showings that offered it, so one never used shows as 0 of n', () => {
     seq = 0
     const tap1 = e(1, 'offer', { surface: 'reader drawer', options: ['close', 'listen'] })
